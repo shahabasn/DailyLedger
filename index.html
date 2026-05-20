@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DailyLedger</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Google Fonts: Lora (notebook feel) + DM Sans (modern UI) -->
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- ===== HEADER ===== -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">📒</span>
+        <span class="logo-text">DailyLedger</span>
+      </div>
+      <p class="header-sub">Your shop's daily cash notebook</p>
+    </div>
+  </header>
+
+  <!-- ===== MAIN CONTAINER ===== -->
+  <main class="container">
+
+    <!-- ===== ENTRY FORM CARD ===== -->
+    <section class="card form-card">
+      <h2 class="section-title">New Entry</h2>
+
+      <!-- Row 1: Date -->
+      <div class="form-row single">
+        <div class="field-group">
+          <label for="f-date">📅 Date</label>
+          <input type="date" id="f-date" placeholder="Date" />
+        </div>
+      </div>
+
+      <!-- Row 2: Sale & Income -->
+      <div class="form-row double">
+        <div class="field-group">
+          <label for="f-sale">🛒 Sale</label>
+          <input type="number" id="f-sale" placeholder="0.00" min="0" step="0.01" />
+        </div>
+        <div class="field-group">
+          <label for="f-income">💰 Income</label>
+          <input type="number" id="f-income" placeholder="0.00" min="0" step="0.01" />
+        </div>
+      </div>
+
+      <!-- Row 3: Expense & Balance -->
+      <div class="form-row double">
+        <div class="field-group">
+          <label for="f-expense">💸 Expense</label>
+          <input type="number" id="f-expense" placeholder="0.00" min="0" step="0.01" />
+        </div>
+        <div class="field-group">
+          <label for="f-balance">⚖️ Balance</label>
+          <input type="number" id="f-balance" placeholder="0.00" step="0.01" />
+        </div>
+      </div>
+
+      <!-- Row 4: O Balance & Exes -->
+      <div class="form-row double">
+        <div class="field-group">
+          <label for="f-obalance">🏦 O Balance</label>
+          <input type="number" id="f-obalance" placeholder="0.00" step="0.01" />
+        </div>
+        <div class="field-group">
+          <label for="f-exes">📋 Exes</label>
+          <input type="number" id="f-exes" placeholder="0.00" min="0" step="0.01" />
+        </div>
+      </div>
+
+      <!-- Row 5: Short -->
+      <div class="form-row single">
+        <div class="field-group">
+          <label for="f-short">📉 Short</label>
+          <input type="number" id="f-short" placeholder="0.00" step="0.01" />
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="btn-row">
+        <button class="btn btn-save" id="btn-save" onclick="saveEntry()">💾 Save</button>
+        <button class="btn btn-clear" onclick="clearForm()">🗑️ Clear</button>
+      </div>
+
+      <!-- Toast notification -->
+      <div id="toast" class="toast hidden">✅ Entry saved!</div>
+    </section>
+
+    <!-- ===== SEARCH BAR ===== -->
+    <section class="search-bar">
+      <span class="search-icon">🔍</span>
+      <input
+        type="date"
+        id="search-date"
+        placeholder="Search by date…"
+        oninput="renderHistory()"
+      />
+      <button class="btn-clear-search" onclick="clearSearch()" title="Clear search">✕</button>
+    </section>
+
+    <!-- ===== HISTORY SECTION ===== -->
+    <section class="history-section">
+      <div class="history-header">
+        <h2 class="section-title">History</h2>
+        <span id="entry-count" class="entry-count">0 entries</span>
+      </div>
+
+      <!-- History cards will be injected here -->
+      <div id="history-list"></div>
+
+      <!-- Empty state -->
+      <div id="empty-state" class="empty-state hidden">
+        <span class="empty-icon">📭</span>
+        <p>No entries yet.<br/>Start by saving your first entry above.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="app-footer">
+    <p>DailyLedger &copy; 2025 — Built for shop staff</p>
+  </footer>
+
+  <!-- ===== JAVASCRIPT ===== -->
+  <script>
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /** Read all entries from localStorage (returns array) */
+    function getEntries() {
+      return JSON.parse(localStorage.getItem('dailyledger_entries') || '[]');
+    }
+
+    /** Write entries array back to localStorage */
+    function setEntries(entries) {
+      localStorage.setItem('dailyledger_entries', JSON.stringify(entries));
+    }
+
+    /** Format a number as currency string */
+    function fmt(val) {
+      const n = parseFloat(val);
+      if (isNaN(n)) return '—';
+      return n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    /** Show a brief toast message */
+    function showToast(msg = '✅ Entry saved!') {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2200);
+    }
+
+    // ── Save Entry ────────────────────────────────────────────────────────────
+
+    function saveEntry() {
+      // Collect values from all fields
+      const entry = {
+        id:       Date.now(),                            // unique id
+        date:     document.getElementById('f-date').value,
+        sale:     document.getElementById('f-sale').value,
+        income:   document.getElementById('f-income').value,
+        expense:  document.getElementById('f-expense').value,
+        balance:  document.getElementById('f-balance').value,
+        obalance: document.getElementById('f-obalance').value,
+        exes:     document.getElementById('f-exes').value,
+        short:    document.getElementById('f-short').value,
+      };
+
+      // Basic validation: date is required
+      if (!entry.date) {
+        alert('⚠️ Please select a Date before saving.');
+        return;
+      }
+
+      // Load existing entries, add new one at the front, save
+      const entries = getEntries();
+      entries.unshift(entry);
+      setEntries(entries);
+
+      showToast('✅ Entry saved!');
+      clearForm();
+      renderHistory();
+    }
+
+    // ── Clear Form ────────────────────────────────────────────────────────────
+
+    function clearForm() {
+      ['f-date','f-sale','f-income','f-expense',
+       'f-balance','f-obalance','f-exes','f-short'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+    }
+
+    // ── Delete Entry ──────────────────────────────────────────────────────────
+
+    function deleteEntry(id) {
+      if (!confirm('Delete this entry?')) return;
+      const entries = getEntries().filter(e => e.id !== id);
+      setEntries(entries);
+      renderHistory();
+    }
+
+    // ── Search ────────────────────────────────────────────────────────────────
+
+    function clearSearch() {
+      document.getElementById('search-date').value = '';
+      renderHistory();
+    }
+
+    // ── Render History ────────────────────────────────────────────────────────
+
+    function renderHistory() {
+      const list      = document.getElementById('history-list');
+      const empty     = document.getElementById('empty-state');
+      const counter   = document.getElementById('entry-count');
+      const searchVal = document.getElementById('search-date').value;
+
+      let entries = getEntries();
+
+      // Filter by date if a search value is present
+      if (searchVal) {
+        entries = entries.filter(e => e.date === searchVal);
+      }
+
+      // Update counter
+      counter.textContent = `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`;
+
+      // Show empty state if no results
+      if (entries.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      // Build HTML for each entry card
+      list.innerHTML = entries.map(e => `
+        <div class="entry-card" data-id="${e.id}">
+          <!-- Card header: date + delete button -->
+          <div class="entry-header">
+            <span class="entry-date">📅 ${e.date || '—'}</span>
+            <button class="btn-delete" onclick="deleteEntry(${e.id})" title="Delete entry">✕</button>
+          </div>
+
+          <!-- Card body: all fields in a grid -->
+          <div class="entry-grid">
+            <div class="entry-field">
+              <span class="field-label">🛒 Sale</span>
+              <span class="field-value">₹${fmt(e.sale)}</span>
+            </div>
+            <div class="entry-field">
+              <span class="field-label">💰 Income</span>
+              <span class="field-value">₹${fmt(e.income)}</span>
+            </div>
+            <div class="entry-field">
+              <span class="field-label">💸 Expense</span>
+              <span class="field-value expense">₹${fmt(e.expense)}</span>
+            </div>
+            <div class="entry-field">
+              <span class="field-label">⚖️ Balance</span>
+              <span class="field-value balance">₹${fmt(e.balance)}</span>
+            </div>
+            <div class="entry-field">
+              <span class="field-label">🏦 O Balance</span>
+              <span class="field-value">₹${fmt(e.obalance)}</span>
+            </div>
+            <div class="entry-field">
+              <span class="field-label">📋 Exes</span>
+              <span class="field-value expense">₹${fmt(e.exes)}</span>
+            </div>
+            <div class="entry-field full-width">
+              <span class="field-label">📉 Short</span>
+              <span class="field-value short">₹${fmt(e.short)}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+
+    // Set today's date as default when the page loads
+    window.addEventListener('DOMContentLoaded', () => {
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('f-date').value = today;
+      renderHistory();
+    });
+  </script>
+
+</body>
+</html>
